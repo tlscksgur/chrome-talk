@@ -57,7 +57,7 @@ async function start(room) {
   const saved = await chrome.storage.local.get('room');
   if (room !== saved.room) disconnect();
   await chrome.storage.local.set({ room, wrongRoom: null, off: false });
-  const { error } = await ask({ cmd: 'read', skip: 0 });
+  const { error } = await ask({ cmd: 'read' });
   await chrome.storage.local.set({ connected: Date.now() }); // 열린 구글 탭이 바로 새로 읽는다
   await reviveTab();
   return { error };

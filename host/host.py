@@ -6,13 +6,7 @@ import sys
 import kakao
 
 
-PAGE = 10
-
-
-def page(messages, skip):
-    """최신 메시지 skip개를 건너뛴 다음 10개 (오래된 것부터)"""
-    end = max(0, len(messages) - skip)
-    return messages[max(0, end - PAGE):end]
+COUNT = 10  # 구글 한 페이지의 결과 수
 
 
 def handle(msg):
@@ -20,8 +14,7 @@ def handle(msg):
     if msg["cmd"] == "send":
         kakao.send(room, msg["text"])
         return {}
-    skip = msg.get("skip", 0)  # 크롬에 남아 있는 0.1.0은 skip을 보내지 않는다
-    return {"messages": page(kakao.history(room, skip + PAGE), skip)}
+    return {"messages": kakao.history(room, COUNT)[-COUNT:]}
 
 
 def main():

@@ -53,8 +53,8 @@ function render(messages) {
   shown = key;
   for (const f of fakes) f.remove();
   fakes = [];
-  // 최신 메시지가 맨 위. 결과보다 메시지가 많으면 남는 것은 마지막에 이어 붙인다
-  for (const [i, m] of messages.toReversed().entries()) {
+  // 최신 메시지가 맨 아래. 결과보다 메시지가 많으면 남는 것은 마지막에 이어 붙인다
+  for (const [i, m] of messages.entries()) {
     const fake = fakeLine(m, blocks[Math.min(i, blocks.length - 1)]);
     (blocks[i] ?? fakes.at(-1)).after(fake);
     fakes.push(fake);
@@ -70,9 +70,7 @@ async function refresh() {
   busy = true;
   again = false;
   try {
-    // 구글 주소의 start는 2페이지에서 10, 3페이지에서 20이다
-    const skip = Number(new URLSearchParams(location.search).get('start')) || 0;
-    const { messages, error, cancelled } = await chrome.runtime.sendMessage({ cmd: 'read', skip });
+    const { messages, error, cancelled } = await chrome.runtime.sendMessage({ cmd: 'read' });
     if (off || cancelled || again) return;
     render(error ? [{ text: error }] : messages);
   } finally {
