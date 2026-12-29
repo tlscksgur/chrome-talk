@@ -2,6 +2,7 @@
 import ctypes as C
 import re
 import time
+from contextlib import contextmanager
 from ctypes import wintypes as W
 
 u = C.WinDLL("user32", use_last_error=True)
@@ -39,17 +40,34 @@ _sig(k.QueryFullProcessImageNameW, W.BOOL, W.HANDLE, W.DWORD, W.LPWSTR, C.POINTE
 _sig(k.GlobalAlloc, W.HGLOBAL, W.UINT, C.c_size_t)
 _sig(k.GlobalLock, C.c_void_p, W.HGLOBAL)
 _sig(k.GlobalUnlock, W.BOOL, W.HGLOBAL)
+_sig(k.CreateMutexW, W.HANDLE, C.c_void_p, W.BOOL, W.LPCWSTR)
+_sig(k.WaitForSingleObject, W.DWORD, W.HANDLE, W.DWORD)
+_sig(k.ReleaseMutex, W.BOOL, W.HANDLE)
 
 WM_CLOSE = 0x10
 WM_GETTEXT, WM_GETTEXTLENGTH, WM_KEYDOWN, WM_KEYUP = 0x0D, 0x0E, 0x100, 0x101
 EM_SETSEL, EM_REPLACESEL = 0xB1, 0xC2
-VK_RETURN, VK_CONTROL = 0x0D, 0x11
+VK_RETURN, VK_CONTROL, VK_END, VK_HOME = 0x0D, 0x11, 0x23, 0x24
 CF_UNICODETEXT = 13
 PLACEHOLDER = "메시지 입력"
 HEADER = re.compile(r"\[(.+?)\] \[([^\]]*\d{1,2}:\d\d[^\]]*)\] (.*)")
 DATE = re.compile(r"\d{4}년 \d{1,2}월 \d{1,2}일 .요일")
 
 _hidden = []  # 이 프로그램이 열어서 숨긴 창
+
+
+_mutex = k.CreateMutexW(None, False, "chrome-talk")
+
+
+@contextmanager
+def lock():
+    """호스트가 둘이면(크롬 프로필 여러 개) 서로 연 방을 엉뚱한 방으로 알고 닫으므로 하나씩만 카톡을 만진다"""
+    if k.WaitForSingleObject(_mutex, 20_000) == 0x102:  # WAIT_TIMEOUT
+        raise RuntimeError("다른 크롬 창이 카카오톡을 쓰고 있어요")
+    try:
+        yield
+    finally:
+        k.ReleaseMutex(_mutex)
 
 
 class WrongRoom(RuntimeError):
@@ -244,6 +262,20 @@ def _type(box, text):
     # WM_SETTEXT로 넣으면 카톡이 입력을 알아채지 못해 Enter가 무시된다
     u.SendMessageW(box, EM_SETSEL, 0, C.c_void_p(-1))
     u.SendMessageW(box, EM_REPLACESEL, 1, C.cast(C.c_wchar_p(text), C.c_void_p))
+
+
+def history(room, count):
+    """최근 메시지를 count개 이상(대화가 모자라면 있는 만큼). 카톡은 맨 위로 스크롤해야 이전 대화를 불러온다."""
+    messages = parse(read(room))
+    while len(messages) < count:
+        _key(room["log"], VK_HOME)
+        time.sleep(0.5)
+        more = parse(read(room))
+        _key(room["log"], VK_END)
+        if len(more) <= len(messages):
+            break
+        messages = more
+    return messages
 
 
 def send(room, text):

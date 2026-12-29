@@ -1,4 +1,5 @@
 """python test_kakao.py  (카카오톡 없이 실행됨)"""
+from host import page
 from kakao import parse
 
 got = parse(
@@ -14,4 +15,10 @@ assert got == [
     {"who": "Kim", "time": "9:06 AM", "text": "hi"},
 ], got
 assert parse("") == []
+
+nums = list(range(1, 26))  # 25가 최신
+assert page(nums, 0) == list(range(16, 26))
+assert page(nums, 10) == list(range(6, 16))
+assert page(nums, 20) == [1, 2, 3, 4, 5]
+assert page(nums, 30) == []
 print("ok")

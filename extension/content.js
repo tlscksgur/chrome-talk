@@ -2,6 +2,8 @@ const POLL_MS = 10_000;
 let fakes = [];
 let shown = '';
 let busy = false;
+let off = false;
+const inputs = new Set();
 
 // 구글 클래스 이름은 자주 바뀌므로, 제목(h3)이 하나만 들어 있는 가장 큰 상자를 결과 하나로 본다
 function results() {
@@ -50,19 +52,23 @@ function render(messages) {
   if (key === shown && fakes.every((f) => f.isConnected)) return;
   shown = key;
   for (const f of fakes) f.remove();
-  // 최신 메시지가 맨 위
-  fakes = messages.slice(-blocks.length).reverse().map((m, i) => {
-    const fake = fakeResult(m, blocks[i]);
-    blocks[i].after(fake);
-    return fake;
-  });
+  fakes = [];
+  // 최신 메시지가 맨 위. 결과보다 메시지가 많으면 남는 것은 마지막에 이어 붙인다
+  for (const [i, m] of messages.toReversed().entries()) {
+    const fake = fakeResult(m, blocks[Math.min(i, blocks.length - 1)]);
+    (blocks[i] ?? fakes.at(-1)).after(fake);
+    fakes.push(fake);
+  }
 }
 
 async function refresh() {
-  if (busy || document.hidden || !results().length) return;
+  if (off || busy || document.hidden || !results().length) return;
   busy = true;
   try {
-    const { messages, error } = await chrome.runtime.sendMessage({ cmd: 'read' });
+    // 구글 주소의 start는 2페이지에서 10, 3페이지에서 20이다
+    const skip = Number(new URLSearchParams(location.search).get('start')) || 0;
+    const { messages, error, cancelled } = await chrome.runtime.sendMessage({ cmd: 'read', skip });
+    if (off || cancelled) return;
     render(error ? [{ who: 'chrome-talk', time: '', text: error }] : messages);
   } finally {
     busy = false;
@@ -83,6 +89,7 @@ function openInput(target) {
     input, status,
   );
   target.after(box);
+  inputs.add(box);
   input.focus();
 
   for (const type of ['keydown', 'keypress', 'keyup']) {
@@ -107,12 +114,24 @@ function openInput(target) {
 }
 
 document.addEventListener('dblclick', (e) => {
-  if (e.target.closest('a, button, input, textarea')) return;
+  if (off || e.target.closest('a, button, input, textarea')) return;
   const target = [...fakes, ...results()].find((b) => b.contains(e.target));
   if (!target) return;
   getSelection().removeAllRanges();
   openInput(target);
 });
 document.addEventListener('visibilitychange', refresh);
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.off) off = changes.off.newValue;
+  if (off) {
+    for (const el of [...fakes, ...inputs]) el.remove();
+    inputs.clear();
+  } else if (changes.off || changes.room) {
+    refresh();
+  }
+});
 setInterval(refresh, POLL_MS);
-refresh();
+(async () => {
+  ({ off = false } = await chrome.storage.local.get('off'));
+  refresh();
+})();

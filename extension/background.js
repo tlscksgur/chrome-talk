@@ -18,25 +18,32 @@ function connect() {
     const error = reason.includes('not found')
       ? '연결 프로그램이 없어요. host/install.py를 실행하세요'
       : `연결 프로그램이 종료됐어요. ${reason}`;
-    port = undefined;
-    for (const resolve of pending.values()) resolve({ error });
-    pending.clear();
+    finish({ error });
   });
 }
 
+function finish(reply) {
+  port = undefined;
+  for (const resolve of pending.values()) resolve(reply);
+  pending.clear();
+}
+
+// 호스트가 끝나면서 숨긴 채팅방도 닫는다
+function disconnect() {
+  port?.disconnect();
+  finish({ cancelled: true, error: '연결을 끊었어요' });
+}
+
 async function ask(msg) {
-  const { room, wrongRoom } = await chrome.storage.local.get(['room', 'wrongRoom']);
+  const { room, wrongRoom, off } = await chrome.storage.local.get(['room', 'wrongRoom', 'off']);
+  if (off) return { cancelled: true, error: '종료한 상태예요' };
   if (!room) return { error: '툴바의 chrome-talk 아이콘을 눌러 채팅방 이름을 입력하세요' };
   // 이름이 틀리면 검색할 때마다 엉뚱한 방이 열려 읽음 처리되므로 다시 시도하지 않는다
   if (room === wrongRoom) return { error: `'${room}'과 이름이 정확히 같은 채팅방이 없어요` };
 
   if (!port) connect();
   clearTimeout(idle);
-  // 구글 탭을 안 보면 호스트를 끝내서 숨긴 채팅방도 닫는다
-  idle = setTimeout(() => {
-    port?.disconnect();
-    port = undefined;
-  }, IDLE_MS);
+  idle = setTimeout(disconnect, IDLE_MS); // 구글 탭을 안 보고 있다
   const id = nextId++;
   const reply = await new Promise((resolve) => {
     pending.set(id, resolve);
@@ -45,6 +52,10 @@ async function ask(msg) {
   if (reply.wrongRoom) await chrome.storage.local.set({ wrongRoom: room });
   return reply;
 }
+
+chrome.storage.onChanged.addListener(({ room, off }) => {
+  if (room || off?.newValue) disconnect();
+});
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => sendResponse(await ask(msg)))();
