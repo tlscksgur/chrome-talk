@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "chrome-talk",
+  "version": "0.1.0",
+  "description": "구글 검색 결과 사이에 PC 카카오톡 대화를 보여주고 답장합니다.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2o0lzDOWiJ0WScjN0+pvpRSc+B8dpX9I97F9V+SXuHwYb5b07k+tCF31DvcN/2iCw0L2IohI096iv8r+M4JNxtwa2T0WnQkAsAHkOWuMwRBR+n8BNFK12PyI5iCZdv5drsL4VdqB3C5lVJxA4Zd/ohyNu62MW1HGz1MFT+MurFgi9NqkQR2RDZpvldOHXHA9MA74yGECSebQAIDpSaSD9WkQudujgoEY9YrPLNDzIWAeHk/fYvMlG5+mvT7SpmA+Qlelg1P6PLCCh6GC+dfzKQj70959EaKdrVE4IWHABxywv8K4C8zmJzr3drzLfvMxxLnhB9hEWNFuUUD4w/vcvwIDAQAB",
+  "permissions": [
+    "nativeMessaging",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.google.com/search*",
+        "https://www.google.co.kr/search*"
+      ],
+      "js": [
+        "content.js"
+      ]
+    }
+  ]
+}

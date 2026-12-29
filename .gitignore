@@ -1,0 +1,4 @@
+__pycache__/
+# install.py가 만드는 파일
+host/run.bat
+host/com.chrome_talk.host.json
