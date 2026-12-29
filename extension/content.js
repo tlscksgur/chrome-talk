@@ -20,7 +20,7 @@ function results() {
     // 하위 링크는 대화가 티 나서 빼고, 접혀 있는 결과(너비 0)와 가로로 늘어선 카드도 뺀다
     if (!el.matches('tr') && el.offsetWidth > 400) blocks.add(el);
   }
-  return [...blocks];
+  return [...blocks].slice(1); // 맨 위 결과는 눈에 잘 띄어서 비워 둔다
 }
 
 // closed shadow DOM: 구글 페이지의 스크립트가 대화 내용을 읽지 못하게 한다
