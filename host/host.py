@@ -6,15 +6,13 @@ import sys
 import kakao
 
 
-COUNT = 10  # 구글 한 페이지의 결과 수
-
-
 def handle(msg):
     room = kakao.room(msg["room"])
     if msg["cmd"] == "send":
         kakao.send(room, msg["text"])
         return {}
-    return {"messages": kakao.history(room, COUNT)[-COUNT:]}
+    count = msg.get("count", 10)
+    return {"messages": kakao.history(room, count)[-count:]}
 
 
 def main():

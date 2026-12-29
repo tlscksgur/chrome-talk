@@ -6,15 +6,19 @@ let again = false;
 let off = false;
 const inputs = new Set();
 
-// 구글 클래스 이름은 자주 바뀌므로, 제목(h3)이 하나만 들어 있는 가장 큰 상자를 결과 하나로 본다
+// 일반 결과, 하위 링크(표의 한 줄), 동영상의 제목
+const TITLE = 'a h3, td h3:has(a), a [role=heading]';
+
+// 구글 클래스 이름은 자주 바뀌므로, 제목이 하나만 들어 있는 가장 큰 상자를 결과 하나로 본다
 function results() {
   const blocks = new Set();
-  for (const h3 of document.querySelectorAll('#rso a h3')) {
-    let el = h3;
-    while (el.parentElement.id !== 'rso' && el.parentElement.querySelectorAll('a h3').length === 1) {
+  for (const title of document.querySelectorAll(`#rso :is(${TITLE})`)) {
+    let el = title;
+    while (el.parentElement.id !== 'rso' && el.parentElement.querySelectorAll(TITLE).length === 1) {
       el = el.parentElement;
     }
-    blocks.add(el);
+    // 하위 링크는 대화가 티 나서 빼고, 접혀 있는 결과(너비 0)와 가로로 늘어선 카드도 뺀다
+    if (!el.matches('tr') && el.offsetWidth > 400) blocks.add(el);
   }
   return [...blocks];
 }
@@ -23,10 +27,15 @@ function results() {
 function shadowBox(css, ...children) {
   const host = document.createElement('div');
   const style = document.createElement('style');
-  // 결과 아래 여백 안으로 끌어올려 설명 글 바로 밑에 붙인다
-  style.textContent = `:host { display: block; max-width: 600px; margin: -24px 0 24px; } ${css}`;
+  style.textContent = `:host { display: block; max-width: 600px; } ${css}`;
   host.attachShadow({ mode: 'closed' }).append(style, ...children);
   return host;
+}
+
+function putBelow(target, box) {
+  // 일반 결과는 아래 여백이 커서, 그 안으로 끌어올려 설명 글 바로 밑에 붙인다
+  box.style.margin = target.parentElement.id === 'rso' ? '-24px 0 24px' : '0 0 8px';
+  target.after(box);
 }
 
 function line(className, text) {
@@ -38,7 +47,7 @@ function line(className, text) {
 
 // 큰 제목 없이 결과의 설명 글처럼 작은 글씨로만 보여준다
 function fakeLine({ who, time, text }, block) {
-  const { fontFamily } = getComputedStyle(block.querySelector('h3'));
+  const { fontFamily } = getComputedStyle(block.querySelector(TITLE));
   return shadowBox(
     `div { color: ${getComputedStyle(block).color}; opacity: .65; font: 14px/1.58 ${fontFamily};
        white-space: pre-line; overflow-wrap: anywhere; }`,
@@ -56,13 +65,14 @@ function render(messages) {
   // 최신 메시지가 맨 아래. 결과보다 메시지가 많으면 남는 것은 마지막에 이어 붙인다
   for (const [i, m] of messages.entries()) {
     const fake = fakeLine(m, blocks[Math.min(i, blocks.length - 1)]);
-    (blocks[i] ?? fakes.at(-1)).after(fake);
+    putBelow(blocks[i] ?? fakes.at(-1), fake);
     fakes.push(fake);
   }
 }
 
 async function refresh() {
-  if (off || document.hidden || !results().length) return;
+  const count = results().length;
+  if (off || document.hidden || !count) return;
   if (busy) {
     again = true;
     return;
@@ -70,7 +80,7 @@ async function refresh() {
   busy = true;
   again = false;
   try {
-    const { messages, error, cancelled } = await chrome.runtime.sendMessage({ cmd: 'read' });
+    const { messages, error, cancelled } = await chrome.runtime.sendMessage({ cmd: 'read', count: Math.max(count, 10) });
     if (off || cancelled || again) return;
     render(error ? [{ text: error }] : messages);
   } finally {
@@ -91,7 +101,7 @@ function openInput(target) {
      .status { color: ${color}; font: 12px ${fontFamily}; }`,
     input, status,
   );
-  target.after(box);
+  putBelow(target, box);
   inputs.add(box);
   input.focus();
 
@@ -116,6 +126,15 @@ function openInput(target) {
   });
 }
 
+function closeInputs() {
+  for (const box of inputs) box.remove();
+  inputs.clear();
+}
+
+// 남이 볼 때 바로 숨길 수 있게, 입력칸 밖을 누르면 쓰던 글까지 지운다
+document.addEventListener('click', (e) => {
+  if (![...inputs].some((box) => box.contains(e.target))) closeInputs();
+}, true);
 document.addEventListener('dblclick', (e) => {
   if (off || e.target.closest('a, button, input, textarea')) return;
   const target = [...fakes, ...results()].find((b) => b.contains(e.target));
@@ -127,10 +146,7 @@ document.addEventListener('visibilitychange', refresh);
 chrome.storage.onChanged.addListener((changes) => {
   if (changes.off) off = changes.off.newValue;
   if (off) for (const f of fakes) f.remove();
-  if (off || changes.room) {
-    for (const box of inputs) box.remove(); // 쓰던 답장이 바뀐 채팅방으로 가지 않게
-    inputs.clear();
-  }
+  if (off || changes.room) closeInputs(); // 쓰던 답장이 바뀐 채팅방으로 가지 않게
   if (changes.connected) refresh();
 });
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => sendResponse()); // 살아 있다는 응답

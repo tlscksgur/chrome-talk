@@ -34,12 +34,20 @@ function disconnect() {
   finish({ cancelled: true, error: '연결을 끊었어요' });
 }
 
-async function ask(msg) {
+// 한 번에 하나씩 묻는다. 방을 못 찾은 결과를 저장하기 전에 다음 요청이 나가면 엉뚱한 방이 또 열린다
+let queue = Promise.resolve();
+function ask(msg) {
+  const reply = queue.then(() => askNow(msg));
+  queue = reply.catch(() => {});
+  return reply;
+}
+
+async function askNow(msg) {
   const { room, wrongRoom, off } = await chrome.storage.local.get(['room', 'wrongRoom', 'off']);
   if (off) return { cancelled: true, error: '종료한 상태예요' };
   if (!room) return { error: '툴바의 chrome-talk 아이콘을 눌러 채팅방 이름을 입력하세요' };
   // 이름이 틀리면 검색할 때마다 엉뚱한 방이 열려 읽음 처리되므로 다시 시도하지 않는다
-  if (room === wrongRoom) return { error: `'${room}'과 이름이 정확히 같은 채팅방이 없어요. 이름을 확인하고 다시 연결하세요` };
+  if (room === wrongRoom) return { error: `'${room}' 채팅방을 찾지 못했어요. 이름을 확인하거나, 카톡에서 그 방을 직접 열어 둔 채 다시 연결하세요` };
 
   if (!port) connect();
   clearTimeout(idle);

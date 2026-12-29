@@ -19,9 +19,11 @@ _sig(u.EnumWindows, W.BOOL, ENUMPROC, W.LPARAM)
 _sig(u.EnumChildWindows, W.BOOL, W.HWND, ENUMPROC, W.LPARAM)
 _sig(u.GetClassNameW, C.c_int, W.HWND, W.LPWSTR, C.c_int)
 _sig(u.GetWindowTextW, C.c_int, W.HWND, W.LPWSTR, C.c_int)
+_sig(u.IsWindow, W.BOOL, W.HWND)
 _sig(u.IsWindowVisible, W.BOOL, W.HWND)
 _sig(u.ShowWindow, W.BOOL, W.HWND, C.c_int)
 _sig(u.GetParent, W.HWND, W.HWND)
+_sig(u.GetWindowLongW, W.LONG, W.HWND, C.c_int)
 _sig(u.RegisterClipboardFormatW, W.UINT, W.LPCWSTR)
 _sig(u.GetWindowThreadProcessId, W.DWORD, W.HWND, C.POINTER(W.DWORD))
 _sig(u.SendMessageW, C.c_ssize_t, W.HWND, W.UINT, W.WPARAM, C.c_void_p)
@@ -51,6 +53,7 @@ WM_CLOSE = 0x10
 WM_GETTEXT, WM_GETTEXTLENGTH, WM_KEYDOWN, WM_KEYUP = 0x0D, 0x0E, 0x100, 0x101
 EM_SETSEL, EM_REPLACESEL = 0xB1, 0xC2
 VK_RETURN, VK_CONTROL, VK_END, VK_HOME = 0x0D, 0x11, 0x23, 0x24
+GWL_STYLE, WS_VISIBLE = -16, 0x10000000
 CF_UNICODETEXT = 13
 PLACEHOLDER = "메시지 입력"
 HEADER = re.compile(r"\[(.+?)\] \[([^\]]*\d{1,2}:\d\d[^\]]*)\] (.*)")
@@ -74,7 +77,7 @@ def lock():
 
 
 class WrongRoom(RuntimeError):
-    """검색해서 연 방이 요청한 방이 아니었다."""
+    """검색으로 요청한 방을 열지 못했다. 다시 시도하면 엉뚱한 방이 또 열릴 수 있다."""
 
 
 def _text(fn, hwnd):
@@ -115,28 +118,40 @@ def chats():
     return rooms
 
 
-def _search_box():
+def _search(view_name):
+    """탭 하나의 (검색창, 검색 결과 목록)"""
     for top in _windows():
         if not _is_kakao(top):
             continue
         kids = _windows(top)
         for view in kids:
-            if _text(u.GetWindowTextW, view).startswith("ChatRoomListView_"):
-                for c in kids:
-                    if u.GetParent(c) == view and _text(u.GetClassNameW, c) == "Edit":
-                        return c
+            if _text(u.GetWindowTextW, view).startswith(view_name):
+                mine = [c for c in kids if u.GetParent(c) == view]
+                box = [c for c in mine if _text(u.GetClassNameW, c) == "Edit"]
+                results = [c for c in mine if _text(u.GetWindowTextW, c).startswith("SearchListCtrl")]
+                if box and results:
+                    return box[0], results[0]
     raise RuntimeError("카카오톡이 꺼져 있거나 로그인되어 있지 않아요")
 
 
-def _open(name, known, wait):
-    """검색해서 연 방. 이름이 다른 방만 열렸으면 닫고 None"""
-    box = _search_box()
+def _open(name, known, view_name, wait):
+    """검색해서 맨 위 결과를 연다. 새로 열린 채팅방 중 이름이 같은 것 또는 None. 다른 방이 열렸으면 닫는다."""
+    box, results = _search(view_name)
     _type(box, "")
     _type(box, name)
-    time.sleep(wait)  # 검색 결과가 바뀌기 전에 Enter를 치면 다른 방이 열린다
-    _key(box, VK_RETURN)
     try:
-        for _ in range(300):
+        for _ in range(100):
+            # 검색이 걸리면 전체 목록 대신 결과 목록이 켜진다. 전체 목록에서 Enter를 치면 엉뚱한 방이 열린다
+            if u.GetWindowLongW(results, GWL_STYLE) & WS_VISIBLE:
+                break
+            time.sleep(0.02)
+        else:
+            raise RuntimeError("카카오톡 검색이 되지 않아요")
+        time.sleep(0.8)  # 결과가 다 바뀔 시간
+        _key(box, VK_RETURN)
+        new = []
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
             # 창이 뜬 직후에는 제목이 비어 있고, 그 사이 사용자가 다른 방을 열 수도 있다
             new = [r for r in chats() if r["top"] not in known and r["title"]]
             for r in new:
@@ -145,8 +160,6 @@ def _open(name, known, wait):
             time.sleep(0.01)
     finally:
         _type(box, "")
-    if not new:
-        raise RuntimeError(f"'{name}' 채팅방을 찾지 못했어요")
     for r in new:
         u.PostMessageW(r["top"], WM_CLOSE, 0, 0)
     return None
@@ -159,12 +172,22 @@ def room(name):
     if len(same) > 1:
         raise RuntimeError(f"'{name}' 채팅방이 여러 개 열려 있어요")
     if same:
-        return same[0]
+        top = same[0]["top"]
+        if u.IsWindowVisible(top) or top in _hidden:
+            return same[0]
+        # 다른 호스트가 숨긴 창이다. 방금 종료한 호스트라면 곧 닫히므로 기다렸다가 새로 연다
+        end = time.monotonic() + 1
+        while u.IsWindow(top):
+            if time.monotonic() > end:
+                return same[0]
+            time.sleep(0.02)
 
     known = {r["top"] for r in before}
-    opened = _open(name, known, 0.8) or _open(name, known, 2.5)
+    # 채팅방 검색은 그 사람이 들어 있는 단체방까지 찾으므로 친구부터 찾는다
+    # shortcut: 채팅방 검색은 맨 위 결과만 연다, 친구가 아닌 사람의 1:1 방은 사용자가 직접 열어 둬야 한다
+    opened = _open(name, known, "ContactListView_", 1.5) or _open(name, known, "ChatRoomListView_", 3)
     if not opened:
-        raise WrongRoom(f"'{name}'과 이름이 정확히 같은 채팅방이 없어요. 이름을 확인하고 다시 연결하세요")
+        raise WrongRoom(f"'{name}' 채팅방을 찾지 못했어요. 이름을 확인하거나, 카톡에서 그 방을 직접 열어 둔 채 다시 연결하세요")
     u.ShowWindow(opened["top"], 0)
     _hidden.append(opened["top"])
     time.sleep(0.5)  # 대화가 로드될 시간
