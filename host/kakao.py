@@ -125,6 +125,30 @@ def _search_box():
     raise RuntimeError("카카오톡이 꺼져 있거나 로그인되어 있지 않아요")
 
 
+def _open(name, known, wait):
+    """검색해서 연 방. 이름이 다른 방만 열렸으면 닫고 None"""
+    box = _search_box()
+    _type(box, "")
+    _type(box, name)
+    time.sleep(wait)  # 검색 결과가 바뀌기 전에 Enter를 치면 다른 방이 열린다
+    _key(box, VK_RETURN)
+    try:
+        for _ in range(300):
+            # 창이 뜬 직후에는 제목이 비어 있고, 그 사이 사용자가 다른 방을 열 수도 있다
+            new = [r for r in chats() if r["top"] not in known and r["title"]]
+            for r in new:
+                if r["title"] == name:
+                    return r
+            time.sleep(0.01)
+    finally:
+        _type(box, "")
+    if not new:
+        raise RuntimeError(f"'{name}' 채팅방을 찾지 못했어요")
+    for r in new:
+        u.PostMessageW(r["top"], WM_CLOSE, 0, 0)
+    return None
+
+
 def room(name):
     """이름이 정확히 같은 채팅방. 안 열려 있으면 열어서 숨긴다."""
     before = chats()
@@ -134,29 +158,14 @@ def room(name):
     if same:
         return same[0]
 
-    box, known = _search_box(), {r["top"] for r in before}
-    _type(box, "")
-    _type(box, name)
-    time.sleep(0.8)  # 검색 결과가 바뀌기 전에 Enter를 치면 다른 방이 열린다
-    _key(box, VK_RETURN)
-    try:
-        for _ in range(300):
-            # 창이 뜬 직후에는 제목이 비어 있다
-            new = [r for r in chats() if r["top"] not in known and r["title"]]
-            if new:
-                break
-            time.sleep(0.01)
-        else:
-            raise RuntimeError(f"'{name}' 채팅방을 찾지 못했어요")
-    finally:
-        _type(box, "")
-    if new[0]["title"] != name:
-        u.PostMessageW(new[0]["top"], WM_CLOSE, 0, 0)
-        raise WrongRoom(f"'{name}'과 이름이 정확히 같은 채팅방이 없어요")
-    u.ShowWindow(new[0]["top"], 0)
-    _hidden.append(new[0]["top"])
+    known = {r["top"] for r in before}
+    opened = _open(name, known, 0.8) or _open(name, known, 2.5)
+    if not opened:
+        raise WrongRoom(f"'{name}'과 이름이 정확히 같은 채팅방이 없어요. 이름을 확인하고 다시 저장하세요")
+    u.ShowWindow(opened["top"], 0)
+    _hidden.append(opened["top"])
     time.sleep(0.5)  # 대화가 로드될 시간
-    return new[0]
+    return opened
 
 
 def close_hidden():

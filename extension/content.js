@@ -22,7 +22,8 @@ function results() {
 function shadowBox(css, ...children) {
   const host = document.createElement('div');
   const style = document.createElement('style');
-  style.textContent = css;
+  // 결과 아래 여백 안으로 끌어올려 설명 글 바로 밑에 붙인다
+  style.textContent = `:host { display: block; max-width: 600px; margin: -24px 0 24px; } ${css}`;
   host.attachShadow({ mode: 'closed' }).append(style, ...children);
   return host;
 }
@@ -34,15 +35,13 @@ function line(className, text) {
   return div;
 }
 
-function fakeResult({ who, time, text }, block) {
-  const title = getComputedStyle(block.querySelector('h3'));
+// 큰 제목 없이 결과의 설명 글처럼 작은 글씨로만 보여준다
+function fakeLine({ who, time, text }, block) {
+  const { fontFamily } = getComputedStyle(block.querySelector('h3'));
   return shadowBox(
-    `:host { display: block; margin: 0 0 30px; max-width: 600px; color: ${getComputedStyle(block).color};
-       font: 14px/1.58 ${title.fontFamily}; }
-     .time { font-size: 12px; }
-     .who { color: ${title.color}; font-size: ${title.fontSize}; line-height: 1.3; margin: 2px 0 3px; }
-     .text { white-space: pre-line; overflow-wrap: anywhere; opacity: .75; }`,
-    line('time', time), line('who', who), line('text', text),
+    `div { color: ${getComputedStyle(block).color}; opacity: .65; font: 14px/1.58 ${fontFamily};
+       white-space: pre-line; overflow-wrap: anywhere; }`,
+    line('', who ? `${time} · ${who} — ${text}` : text),
   );
 }
 
@@ -55,7 +54,7 @@ function render(messages) {
   fakes = [];
   // 최신 메시지가 맨 위. 결과보다 메시지가 많으면 남는 것은 마지막에 이어 붙인다
   for (const [i, m] of messages.toReversed().entries()) {
-    const fake = fakeResult(m, blocks[Math.min(i, blocks.length - 1)]);
+    const fake = fakeLine(m, blocks[Math.min(i, blocks.length - 1)]);
     (blocks[i] ?? fakes.at(-1)).after(fake);
     fakes.push(fake);
   }
@@ -69,7 +68,7 @@ async function refresh() {
     const skip = Number(new URLSearchParams(location.search).get('start')) || 0;
     const { messages, error, cancelled } = await chrome.runtime.sendMessage({ cmd: 'read', skip });
     if (off || cancelled) return;
-    render(error ? [{ who: 'chrome-talk', time: '', text: error }] : messages);
+    render(error ? [{ text: error }] : messages);
   } finally {
     busy = false;
   }
@@ -82,8 +81,7 @@ function openInput(target) {
   status.setAttribute('role', 'alert');
   const { color, fontFamily } = getComputedStyle(target);
   const box = shadowBox(
-    `:host { display: block; max-width: 600px; margin: -24px 0 24px; }  /* 결과 아래 여백 안으로 */
-     input { width: 100%; box-sizing: border-box; padding: 2px 0; border: 0; border-bottom: 1px solid #8884;
+    `input { width: 100%; box-sizing: border-box; padding: 2px 0; border: 0; border-bottom: 1px solid #8884;
        outline: 0; background: none; color: ${color}; font: 14px/1.58 ${fontFamily}; }
      .status { color: ${color}; font: 12px ${fontFamily}; }`,
     input, status,

@@ -39,7 +39,7 @@ async function ask(msg) {
   if (off) return { cancelled: true, error: '종료한 상태예요' };
   if (!room) return { error: '툴바의 chrome-talk 아이콘을 눌러 채팅방 이름을 입력하세요' };
   // 이름이 틀리면 검색할 때마다 엉뚱한 방이 열려 읽음 처리되므로 다시 시도하지 않는다
-  if (room === wrongRoom) return { error: `'${room}'과 이름이 정확히 같은 채팅방이 없어요` };
+  if (room === wrongRoom) return { error: `'${room}'과 이름이 정확히 같은 채팅방이 없어요. 이름을 확인하고 다시 저장하세요` };
 
   if (!port) connect();
   clearTimeout(idle);
