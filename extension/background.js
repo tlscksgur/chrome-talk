@@ -39,7 +39,7 @@ async function ask(msg) {
   if (off) return { cancelled: true, error: '종료한 상태예요' };
   if (!room) return { error: '툴바의 chrome-talk 아이콘을 눌러 채팅방 이름을 입력하세요' };
   // 이름이 틀리면 검색할 때마다 엉뚱한 방이 열려 읽음 처리되므로 다시 시도하지 않는다
-  if (room === wrongRoom) return { error: `'${room}'과 이름이 정확히 같은 채팅방이 없어요. 이름을 확인하고 다시 저장하세요` };
+  if (room === wrongRoom) return { error: `'${room}'과 이름이 정확히 같은 채팅방이 없어요. 이름을 확인하고 다시 연결하세요` };
 
   if (!port) connect();
   clearTimeout(idle);
@@ -53,11 +53,32 @@ async function ask(msg) {
   return reply;
 }
 
-chrome.storage.onChanged.addListener(({ room, off }) => {
-  if (room || off?.newValue) disconnect();
+async function start(room) {
+  const saved = await chrome.storage.local.get('room');
+  if (room !== saved.room) disconnect();
+  await chrome.storage.local.set({ room, wrongRoom: null, off: false });
+  const { error } = await ask({ cmd: 'read', skip: 0 });
+  await chrome.storage.local.set({ connected: Date.now() }); // 열린 구글 탭이 바로 새로 읽는다
+  await reviveTab();
+  return { error };
+}
+
+// 확장프로그램을 설치하거나 새로고침하기 전에 열어 둔 구글 탭에는 content.js가 없어서 다시 불러와야 한다
+async function reviveTab() {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!/^https:\/\/www\.google\.(com|co\.kr)\/search/.test(tab?.url)) return;
+  try {
+    await chrome.tabs.sendMessage(tab.id, 'ping');
+  } catch {
+    await chrome.tabs.reload(tab.id);
+  }
+}
+
+chrome.storage.onChanged.addListener(({ off }) => {
+  if (off?.newValue) disconnect();
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  (async () => sendResponse(await ask(msg)))();
+  (async () => sendResponse(await (msg.cmd === 'start' ? start(msg.room) : ask(msg))))();
   return true;
 });

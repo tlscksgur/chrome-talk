@@ -1,27 +1,26 @@
 const form = document.querySelector('form');
-const toggle = document.querySelector('#toggle');
+const connect = document.querySelector('#connect');
+const stop = document.querySelector('#stop');
 const output = document.querySelector('output');
-let off = false;
-
-function show(isOff, message = '') {
-  off = isOff;
-  toggle.textContent = off ? '시작' : '종료';
-  output.textContent = message;
-}
 
 (async () => {
-  const saved = await chrome.storage.local.get(['room', 'off']);
-  form.room.value = saved.room ?? '';
-  show(Boolean(saved.off));
+  const { room = '', off } = await chrome.storage.local.get(['room', 'off']);
+  form.room.value = room;
+  stop.hidden = !room || off;
 })();
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
-  await chrome.storage.local.set({ room: form.room.value.trim(), wrongRoom: null, off: false });
-  show(false, '저장했어요');
+  connect.disabled = true;
+  stop.hidden = false;
+  output.textContent = '연결하는 중…';
+  const { error } = await chrome.runtime.sendMessage({ cmd: 'start', room: form.room.value.trim() });
+  output.textContent = error ?? '연결됐어요';
+  connect.disabled = false;
 });
 
-toggle.addEventListener('click', async () => {
-  await chrome.storage.local.set({ off: !off });
-  show(!off, off ? '시작했어요' : '종료했어요');
+stop.addEventListener('click', async () => {
+  await chrome.storage.local.set({ off: true });
+  stop.hidden = true;
+  output.textContent = '종료했어요';
 });

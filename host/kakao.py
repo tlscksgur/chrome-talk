@@ -32,6 +32,8 @@ _sig(u.GetKeyboardState, W.BOOL, C.c_void_p)
 _sig(u.SetKeyboardState, W.BOOL, C.c_void_p)
 _sig(u.OpenClipboard, W.BOOL, W.HWND)
 _sig(u.GetClipboardData, W.HANDLE, W.UINT)
+_sig(u.EnumClipboardFormats, W.UINT, W.UINT)
+_sig(u.GetClipboardFormatNameW, C.c_int, W.UINT, W.LPWSTR, C.c_int)
 _sig(u.SetClipboardData, W.HANDLE, W.UINT, W.HANDLE)
 _sig(u.GetClipboardSequenceNumber, W.DWORD)
 _sig(k.OpenProcess, W.HANDLE, W.DWORD, W.BOOL, W.DWORD)
@@ -40,6 +42,7 @@ _sig(k.QueryFullProcessImageNameW, W.BOOL, W.HANDLE, W.DWORD, W.LPWSTR, C.POINTE
 _sig(k.GlobalAlloc, W.HGLOBAL, W.UINT, C.c_size_t)
 _sig(k.GlobalLock, C.c_void_p, W.HGLOBAL)
 _sig(k.GlobalUnlock, W.BOOL, W.HGLOBAL)
+_sig(k.GlobalSize, C.c_size_t, W.HGLOBAL)
 _sig(k.CreateMutexW, W.HANDLE, C.c_void_p, W.BOOL, W.LPCWSTR)
 _sig(k.WaitForSingleObject, W.DWORD, W.HANDLE, W.DWORD)
 _sig(k.ReleaseMutex, W.BOOL, W.HANDLE)
@@ -161,7 +164,7 @@ def room(name):
     known = {r["top"] for r in before}
     opened = _open(name, known, 0.8) or _open(name, known, 2.5)
     if not opened:
-        raise WrongRoom(f"'{name}'과 이름이 정확히 같은 채팅방이 없어요. 이름을 확인하고 다시 저장하세요")
+        raise WrongRoom(f"'{name}'과 이름이 정확히 같은 채팅방이 없어요. 이름을 확인하고 다시 연결하세요")
     u.ShowWindow(opened["top"], 0)
     _hidden.append(opened["top"])
     time.sleep(0.5)  # 대화가 로드될 시간
@@ -184,35 +187,40 @@ def _open_clipboard():
 
 
 def _get_clipboard():
-    """클립보드 글자. 비어 있으면 None, 글자가 아니면(이미지 등) 오류."""
+    """클립보드 내용 {형식: 바이트}. 글자, 이미지, 파일 목록 모두."""
     _open_clipboard()
     try:
-        handle = u.GetClipboardData(CF_UNICODETEXT)
-        if not handle:
-            if u.CountClipboardFormats():
-                raise RuntimeError("클립보드에 이미지나 파일이 있어서 건드리지 않고 멈췄어요")
-            return None
-        ptr = k.GlobalLock(handle)
-        try:
-            return C.wstring_at(ptr)
-        finally:
-            k.GlobalUnlock(handle)
+        items, fmt = {}, 0
+        while fmt := u.EnumClipboardFormats(fmt):
+            # 메모리가 아닌 그리기 핸들(비트맵 등)은 건너뛴다. 이미지는 DIB 형식으로도 들어 있다
+            if fmt in (2, 3, 9, 14) or 0x80 <= fmt < 0x90 or 0x300 <= fmt < 0x400:
+                continue
+            # 복사한 프로그램의 창을 가리키므로 되돌려 놓아도 쓸 수 없다
+            if _text(u.GetClipboardFormatNameW, fmt) in ("DataObject", "Ole Private Data"):
+                continue
+            handle = u.GetClipboardData(fmt)
+            ptr = handle and k.GlobalLock(handle)
+            if ptr:
+                items[fmt] = C.string_at(ptr, k.GlobalSize(handle))
+                k.GlobalUnlock(handle)
+        if not items and u.CountClipboardFormats():
+            raise RuntimeError("클립보드에 되돌려 놓을 수 없는 내용이 있어서 건드리지 않고 멈췄어요")
+        return items
     finally:
         u.CloseClipboard()
 
 
-def _set_clipboard(text):
+def _set_clipboard(items):
     _open_clipboard()
     try:
         u.EmptyClipboard()
-        if text is None:
+        if not items:
             return
-        # 되돌려 놓는 글자(비밀번호일 수도 있음)가 Win+V 기록에 남지 않게 한다
+        # 되돌려 놓는 내용(비밀번호일 수도 있음)이 Win+V 기록에 남지 않게 한다
         private = u.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing")
-        for fmt, value in ((private, ""), (CF_UNICODETEXT, text)):
-            data = C.create_unicode_buffer(value)
-            handle = k.GlobalAlloc(0x0002, C.sizeof(data))  # GMEM_MOVEABLE
-            C.memmove(k.GlobalLock(handle), data, C.sizeof(data))
+        for fmt, data in {private: b"\0", **items}.items():
+            handle = k.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE
+            C.memmove(k.GlobalLock(handle), data, len(data))
             k.GlobalUnlock(handle)
             u.SetClipboardData(fmt, handle)
     finally:
@@ -242,7 +250,7 @@ def _key(hwnd, vk, ctrl=False):
 
 
 def read(room):
-    """채팅방에 로드된 대화 전체를 글자로 돌려준다. 클립보드 글자는 되돌려 놓는다."""
+    """채팅방에 로드된 대화 전체를 글자로 돌려준다. 클립보드에 있던 것은 되돌려 놓는다."""
     saved = _get_clipboard()
     before = u.GetClipboardSequenceNumber()
     for i in range(150):
@@ -255,7 +263,7 @@ def read(room):
     else:
         raise RuntimeError("복사가 안 됐어요 (클립보드 변화 없음)")
     try:
-        return _get_clipboard() or ""
+        return _get_clipboard().get(CF_UNICODETEXT, b"").decode("utf-16-le", "replace").split("\0")[0]
     finally:
         _set_clipboard(saved)
 

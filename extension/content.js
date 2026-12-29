@@ -2,6 +2,7 @@ const POLL_MS = 10_000;
 let fakes = [];
 let shown = '';
 let busy = false;
+let again = false;
 let off = false;
 const inputs = new Set();
 
@@ -61,16 +62,22 @@ function render(messages) {
 }
 
 async function refresh() {
-  if (off || busy || document.hidden || !results().length) return;
+  if (off || document.hidden || !results().length) return;
+  if (busy) {
+    again = true;
+    return;
+  }
   busy = true;
+  again = false;
   try {
     // 구글 주소의 start는 2페이지에서 10, 3페이지에서 20이다
     const skip = Number(new URLSearchParams(location.search).get('start')) || 0;
     const { messages, error, cancelled } = await chrome.runtime.sendMessage({ cmd: 'read', skip });
-    if (off || cancelled) return;
+    if (off || cancelled || again) return;
     render(error ? [{ text: error }] : messages);
   } finally {
     busy = false;
+    if (again) refresh();
   }
 }
 
@@ -121,13 +128,14 @@ document.addEventListener('dblclick', (e) => {
 document.addEventListener('visibilitychange', refresh);
 chrome.storage.onChanged.addListener((changes) => {
   if (changes.off) off = changes.off.newValue;
-  if (off) {
-    for (const el of [...fakes, ...inputs]) el.remove();
+  if (off) for (const f of fakes) f.remove();
+  if (off || changes.room) {
+    for (const box of inputs) box.remove(); // 쓰던 답장이 바뀐 채팅방으로 가지 않게
     inputs.clear();
-  } else if (changes.off || changes.room) {
-    refresh();
   }
+  if (changes.connected) refresh();
 });
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => sendResponse()); // 살아 있다는 응답
 setInterval(refresh, POLL_MS);
 (async () => {
   ({ off = false } = await chrome.storage.local.get('off'));

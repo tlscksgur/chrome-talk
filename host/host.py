@@ -20,7 +20,8 @@ def handle(msg):
     if msg["cmd"] == "send":
         kakao.send(room, msg["text"])
         return {}
-    return {"messages": page(kakao.history(room, msg["skip"] + PAGE), msg["skip"])}
+    skip = msg.get("skip", 0)  # 크롬에 남아 있는 0.1.0은 skip을 보내지 않는다
+    return {"messages": page(kakao.history(room, skip + PAGE), skip)}
 
 
 def main():
@@ -31,8 +32,10 @@ def main():
             try:
                 with kakao.lock():
                     reply = handle(msg)
-            except (RuntimeError, OSError) as e:
+            except RuntimeError as e:
                 reply = {"error": str(e), "wrongRoom": isinstance(e, kakao.WrongRoom)}
+            except Exception as e:  # 요청 하나가 실패해도 연결은 유지한다
+                reply = {"error": f"예상하지 못한 오류예요 ({type(e).__name__}: {e})"}
             data = json.dumps({"id": msg["id"], **reply}).encode()
             stdout.write(struct.pack("=I", len(data)) + data)
             stdout.flush()
