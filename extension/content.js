@@ -61,13 +61,13 @@ function render(messages) {
   if (key === shown && fakes.every((f) => f.isConnected)) return;
   shown = key;
   for (const f of fakes) f.remove();
-  fakes = [];
-  // 최신 메시지가 맨 아래. 결과보다 메시지가 많으면 남는 것은 마지막에 이어 붙인다
-  for (const [i, m] of messages.entries()) {
-    const fake = fakeLine(m, blocks[Math.min(i, blocks.length - 1)]);
-    putBelow(blocks[i] ?? fakes.at(-1), fake);
-    fakes.push(fake);
-  }
+  // 최신 메시지가 맨 아래. 뭉치면 티 나므로 결과 하나에 하나씩만 넣는다
+  const latest = messages.slice(-blocks.length);
+  fakes = blocks.slice(0, latest.length).map((block, i) => {
+    const fake = fakeLine(latest[i], block);
+    putBelow(block, fake);
+    return fake;
+  });
 }
 
 async function refresh() {
@@ -80,7 +80,7 @@ async function refresh() {
   busy = true;
   again = false;
   try {
-    const { messages, error, cancelled } = await chrome.runtime.sendMessage({ cmd: 'read', count: Math.max(count, 8) });
+    const { messages, error, cancelled } = await chrome.runtime.sendMessage({ cmd: 'read', count });
     if (off || cancelled || again) return;
     render(error ? [{ text: error }] : messages);
   } finally {
