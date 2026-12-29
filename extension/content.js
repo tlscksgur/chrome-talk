@@ -80,7 +80,7 @@ async function refresh() {
   busy = true;
   again = false;
   try {
-    const { messages, error, cancelled } = await chrome.runtime.sendMessage({ cmd: 'read', count: Math.max(count, 10) });
+    const { messages, error, cancelled } = await chrome.runtime.sendMessage({ cmd: 'read', count: Math.max(count, 8) });
     if (off || cancelled || again) return;
     render(error ? [{ text: error }] : messages);
   } finally {
