@@ -87,7 +87,7 @@ function openInput(target) {
   const { color, fontFamily } = getComputedStyle(target);
   const box = shadowBox(
     `input { width: 100%; box-sizing: border-box; padding: 2px 0; border: 0; border-bottom: 1px solid #8884;
-       outline: 0; background: none; color: ${color}; font: 14px/1.58 ${fontFamily}; }
+       outline: 0; background: none; color: ${color}; opacity: .5; font: 12px/1.58 ${fontFamily}; }
      .status { color: ${color}; font: 12px ${fontFamily}; }`,
     input, status,
   );
