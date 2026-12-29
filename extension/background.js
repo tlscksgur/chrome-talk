@@ -16,7 +16,7 @@ function connect() {
   port.onDisconnect.addListener(() => {
     const reason = chrome.runtime.lastError?.message ?? '';
     const error = reason.includes('not found')
-      ? '연결 프로그램이 없어요. host/install.py를 실행하세요'
+      ? '연결 프로그램이 없어요. install.bat을 실행하세요'
       : `연결 프로그램이 종료됐어요. ${reason}`;
     finish({ error });
   });

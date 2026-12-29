@@ -17,6 +17,10 @@ if "--remove" in sys.argv:
     winreg.DeleteKey(winreg.HKEY_CURRENT_USER, KEY)
     sys.exit("등록을 해제했어요")
 
+if "WindowsApps" in sys.executable:
+    # Store용 파이썬의 레지스트리 변경은 크롬에 보이지 않는다
+    sys.exit("Microsoft Store용 Python으로는 등록할 수 없어요. python.org에서 받은 Python을 설치하세요")
+
 bat = HERE / "run.bat"
 bat.write_text(f'@echo off\nchcp 65001 >nul\n"{sys.executable}" "%~dp0host.py"\n', encoding="utf-8")
 manifest = HERE / f"{NAME}.json"

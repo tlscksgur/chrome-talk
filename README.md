@@ -7,21 +7,17 @@
 ## 필요한 것
 
 - Windows, 크롬
-- Python 3.10 이상 (추가 패키지 없음)
 - PC 카카오톡 (26.11.0에서 확인)
+- [python.org](https://www.python.org/downloads/)에서 받은 Python 3.10 이상. Microsoft Store용은 안 됩니다.
 
 ## 설치
 
-1. 연결 프로그램을 등록합니다.
+1. 이 페이지 위쪽의 **Code** → **Download ZIP**으로 받아 압축을 풉니다. 설치한 뒤에도 계속 쓰는 폴더이니 지우지 않을 곳에 두세요.
+2. 풀린 폴더의 `install.bat`을 더블클릭합니다. "등록했어요"가 나오면 됩니다. "Windows의 PC 보호" 창이 뜨면 **추가 정보** → **실행**을 누릅니다.
+3. 크롬에서 `chrome://extensions`를 열고 **개발자 모드**를 켠 뒤, **압축해제된 확장 프로그램 로드**를 눌러 `extension` 폴더를 고릅니다.
+4. 툴바의 chrome-talk 아이콘을 눌러 채팅방 이름을 카카오톡에 보이는 그대로 입력합니다. '나와의 채팅'은 본인 프로필 이름입니다.
 
-   ```powershell
-   python host/install.py
-   ```
-
-2. 크롬에서 `chrome://extensions`를 열고 **개발자 모드**를 켠 뒤, **압축해제된 확장 프로그램을 로드합니다**를 눌러 `extension` 폴더를 고릅니다.
-3. 툴바의 chrome-talk 아이콘을 눌러 채팅방 이름을 카카오톡에 보이는 그대로 입력합니다. '나와의 채팅'은 본인 프로필 이름입니다.
-
-폴더를 옮기면 1번을 다시 실행해야 합니다. 등록 해제는 `python host/install.py --remove`입니다.
+폴더를 옮기면 2번과 3번을 다시 해야 합니다. 등록을 해제하려면 폴더에서 `python host/install.py --remove`를 실행합니다.
 
 ## 사용
 
